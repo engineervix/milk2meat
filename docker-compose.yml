@@ -50,7 +50,6 @@ services:
     logging: *default-logging
     labels:
       <<: *default-labels
-      docker-volume-backup.stop-during-backup: "true"
       traefik.enable: "true"
       traefik.http.routers.milk2meat.rule: "Host(`${DOMAIN_NAME}`)"
       traefik.http.routers.milk2meat.entrypoints: "websecure"
@@ -66,7 +65,7 @@ services:
       traefik.http.routers.milk2meat.middlewares: "secHeaders"
 
   postgres:
-    image: postgres:16.16
+    image: postgres:16
     container_name: milk2meat-postgres
     restart: unless-stopped
     volumes:
@@ -82,18 +81,17 @@ services:
     labels:
       <<: *default-labels
       traefik.enable: "false"
-      docker-volume-backup.stop-during-backup: "true"
+      docker-volume-backup.exec-label: "milk2meat"
       docker-volume-backup.archive-pre: >-
         /bin/sh -c '
           set -e &&
           mkdir -p /tmp/backup &&
+          rm -fv /tmp/backup/*.gz /tmp/backup/*.dump &&
           TIMESTAMP=$$(date +%Y%m%d_%H%M%S) &&
-          BACKUP_FILE="/tmp/backup/postgres_dump_$$TIMESTAMP.gz" &&
-          LATEST_LINK="/tmp/backup/postgres_dump_latest.gz" &&
+          BACKUP_FILE="/tmp/backup/postgres_dump_$$TIMESTAMP.dump" &&
           echo "Starting PostgreSQL backup: $$(date)" &&
-          PGPASSWORD=${POSTGRES_PASSWORD} pg_dump -Fc --no-acl --no-owner -U ${POSTGRES_USER} -w ${POSTGRES_DB} | gzip > $$BACKUP_FILE &&
+          PGPASSWORD="$$POSTGRES_PASSWORD" pg_dump -Fc --no-acl --no-owner -U ${POSTGRES_USER} -w -f "$$BACKUP_FILE" ${POSTGRES_DB} &&
           chmod 644 $$BACKUP_FILE &&
-          ln -sf $$(basename $$BACKUP_FILE) $$LATEST_LINK &&
           echo "PostgreSQL backup completed successfully: $$BACKUP_FILE ($$(stat -c%s $$BACKUP_FILE) bytes)"
         '
     healthcheck:
@@ -117,7 +115,7 @@ services:
       traefik.enable: "false"
 
   backup:
-    image: offen/docker-volume-backup:v2.51.0
+    image: offen/docker-volume-backup:v2.52.0
     container_name: milk2meat-backup
     restart: always
     networks:
@@ -125,14 +123,15 @@ services:
     volumes:
       - database_dump_data:/backup/database_dump:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # so we can run our cron rules in local timezone
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
     environment:
       # Core backup settings
+      - TZ=Africa/Lusaka
+      - EXEC_LABEL=milk2meat
+      - BACKUP_STOP_DURING_BACKUP_LABEL=milk2meat
+      - BACKUP_PRUNING_PREFIX=milk2meat-backup-
       - BACKUP_FILENAME=milk2meat-backup-%Y%m%d-%H%M%S.tar.gz
       - BACKUP_CRON_EXPRESSION=45 3 * * *
-      - BACKUP_RETENTION_DAYS=7
+      - BACKUP_RETENTION_DAYS=2
 
       # Backblaze B2 configuration (S3-compatible API)
       - AWS_ACCESS_KEY_ID=${B2_APPLICATION_KEY_ID}
@@ -157,8 +156,8 @@ services:
       - milk2meat
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - TZ=Africa/Lusaka
     networks:
       - default
     command: daemon --docker
