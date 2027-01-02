@@ -5,11 +5,6 @@ x-logging: &default-logging
     max-file: "3"
     tag: "{{.Name}}"
 
-x-common-labels: &default-labels
-  logging: "promtail"
-  logging_jobname: "containerlogs"
-  stackname: "milk2meat"
-
 services:
   milk2meat:
     build:
@@ -49,20 +44,12 @@ services:
       - default
     logging: *default-logging
     labels:
-      <<: *default-labels
       traefik.enable: "true"
       traefik.http.routers.milk2meat.rule: "Host(`${DOMAIN_NAME}`)"
       traefik.http.routers.milk2meat.entrypoints: "websecure"
       traefik.http.routers.milk2meat.tls: "true"
       traefik.http.routers.milk2meat.tls.certresolver: "letsencrypt"
       traefik.http.services.milk2meat.loadbalancer.server.port: "8000"
-      traefik.http.middlewares.secHeaders.headers.browserXssFilter: "true"
-      traefik.http.middlewares.secHeaders.headers.contentTypeNosniff: "true"
-      traefik.http.middlewares.secHeaders.headers.forceSTSHeader: "true"
-      traefik.http.middlewares.secHeaders.headers.stsIncludeSubdomains: "true"
-      traefik.http.middlewares.secHeaders.headers.stsPreload: "true"
-      traefik.http.middlewares.secHeaders.headers.stsSeconds: "31536000"
-      traefik.http.routers.milk2meat.middlewares: "secHeaders"
 
   postgres:
     image: postgres:16
@@ -79,7 +66,6 @@ services:
       - default
     logging: *default-logging
     labels:
-      <<: *default-labels
       traefik.enable: "false"
       docker-volume-backup.exec-label: "milk2meat"
       docker-volume-backup.archive-pre: >-
@@ -111,7 +97,6 @@ services:
       - default
     logging: *default-logging
     labels:
-      <<: *default-labels
       traefik.enable: "false"
 
   backup:
@@ -145,7 +130,6 @@ services:
       - NOTIFICATION_LEVEL=error
     logging: *default-logging
     labels:
-      <<: *default-labels
       traefik.enable: "false"
 
   ofelia:
@@ -163,7 +147,6 @@ services:
     command: daemon --docker
     logging: *default-logging
     labels:
-      <<: *default-labels
       traefik.enable: "false"
       # https://pkg.go.dev/github.com/robfig/cron#hdr-CRON_Expression_Format
       ofelia.job-exec.clearsessions.schedule: "@daily"
